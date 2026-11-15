@@ -16,6 +16,8 @@ struct MenuView: View {
         // The first focusable control got keyboard focus when the menu opened, and a blue ring
         // around it (the Settings header, then the device row).
         .focusEffectDisabled()
+        .groupBoxStyle(RoundedGroupBoxStyle())
+        .buttonStyle(PanelButtonStyle())
         // Each row shows its own Developer Disk Image: check the iPhones never checked yet.
         .task {
             for device in model.devices where device.reachable && model.mountStates[device.id] == nil {
@@ -138,7 +140,11 @@ struct MenuView: View {
             HStack {
                 Text("Starting port")
                 TextField("", value: $model.httpPort, format: .number.grouping(.never))
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.07)))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
                     .frame(width: 70)
                     .help("The first iPhone uses this port, the others the next free ones")
             }
@@ -345,5 +351,59 @@ private struct FooterButton: View {
         .help(help)
         .accessibilityLabel(help)
         .onHover { hovering = $0 }
+    }
+}
+
+/// Grouped box in the System Settings style: continuous ("squircle") corners, soft fill, hairline border.
+private struct RoundedGroupBoxStyle: GroupBoxStyle {
+    var cornerRadius: CGFloat = 12
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return VStack(alignment: .leading, spacing: 6) {
+            configuration.label
+            configuration.content
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(Color.primary.opacity(0.04)))
+        .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+        .clipShape(shape)
+    }
+}
+
+/// Button for the menu panel: translucent fill that follows the panel's material (the default
+/// bordered style drew opaque white bezels there), darker on hover and press.
+private struct PanelButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        PanelButton(configuration: configuration)
+    }
+
+    private struct PanelButton: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.controlSize) private var controlSize
+        @State private var hovering = false
+
+        var body: some View {
+            let compact = controlSize == .mini || controlSize == .small
+            let shape = RoundedRectangle(cornerRadius: compact ? 5 : 7, style: .continuous)
+            configuration.label
+                .font(compact ? .caption : .body)
+                .padding(.horizontal, compact ? 7 : 10)
+                .padding(.vertical, compact ? 2 : 5)
+                .frame(minWidth: compact ? 0 : 32)
+                .background(shape.fill(Color.primary.opacity(fillOpacity)))
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+                .contentShape(shape)
+                .opacity(isEnabled ? 1 : 0.4)
+                .onHover { hovering = $0 && isEnabled }
+                .animation(.easeOut(duration: 0.1), value: hovering)
+        }
+
+        private var fillOpacity: Double {
+            if configuration.isPressed { return 0.18 }
+            return hovering ? 0.12 : 0.07
+        }
     }
 }

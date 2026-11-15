@@ -13,11 +13,22 @@ struct PMD3BarApp: App {
         let model = AppModel()
         _model = State(initialValue: model)
         MirrorWindows.shared.model = model
+        DispatchQueue.main.async { MenuPanelController.shared.install(model: model) }
         // `open PhoneDeck.app --args --open <UDID>` starts mirroring that iPhone in its window at launch.
         let args = CommandLine.arguments
         if args.contains("--grid") {
             // Give the first device listing time to arrive.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { MirrorWindows.shared.showGrid() }
+        }
+        // Opens the menu panel, then toggles Settings: shows both sizes without clicking.
+        if args.contains("--debug-menu") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                MenuPanelController.shared.show()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                    let defaults = UserDefaults.standard
+                    defaults.set(!defaults.bool(forKey: "settingsExpanded"), forKey: "settingsExpanded")
+                }
+            }
         }
         if args.contains("--test-notification") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { model.testNotification() }
@@ -29,12 +40,9 @@ struct PMD3BarApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra {
-            MenuView(model: model)
-        } label: {
-            Image(nsImage: MenuBarIcon.image(menuIconState))
-        }
-        .menuBarExtraStyle(.window)
+        // The menu bar icon and its panel are AppKit (MenuPanelController). SwiftUI needs a scene:
+        // a menu bar extra that is never inserted opens no window (a lone Settings scene did).
+        MenuBarExtra("PhoneDeck", isInserted: .constant(false)) { EmptyView() }
     }
 
     /// Until 0.1 the bundle id was `local.experiments.PMD3Bar`. It changed because Notification Center
@@ -49,10 +57,5 @@ struct PMD3BarApp: App {
         }
         defaults.set(true, forKey: "migratedFromLegacyBundleID")
         PMD3.log("Settings migrated from \(legacy) (\(old.count) keys)")
-    }
-
-    private var menuIconState: MenuBarIcon.State {
-        if !model.activeSessions.isEmpty { return .mirroring }
-        return model.devices.contains(where: \.reachable) ? .idle : .noDevice
     }
 }
