@@ -60,7 +60,7 @@ and then only to update pymobiledevice3.
 | `open ~/Applications/PhoneDeck.app` | Starts the installed app |
 | `make run` | Rebuilds `build/PhoneDeck.app` and starts it (quits the running one first) |
 | `make dev` | Runs from source with `swift run`, using the conda env's Python |
-| `make check` | Checks the bundled pymobiledevice3 (see [4.3](#43-checking-after-the-update)) |
+| `make check` | Checks the bundled pymobiledevice3 (see [4.4](#44-checking-after-the-update)) |
 | `open build/PhoneDeck.app --args --open <UDID>` | Starts and immediately opens that iPhone's window |
 | `build/PhoneDeck.app/Contents/MacOS/PMD3Bar --ipa-check <file.ipa> <UDID>` | Checks an `.ipa` for that iPhone without the UI (see [7](#7-logs-and-diagnostics)) |
 
@@ -125,7 +125,7 @@ others the next free ones.
 ## 4. Updating pymobiledevice3
 
 The app contains **its own copy** of pymobiledevice3, pinned together with every dependency in
-`scripts/pymobiledevice3.lock` (currently `11.55.0`): exact versions and the sha256 of each wheel.
+`scripts/pymobiledevice3.lock` (currently `11.56.1`): exact versions and the sha256 of each wheel.
 `make python` installs only from the lock (`--require-hashes`, wheels only, no source builds), so a
 compromised or replaced package on PyPI can't end up in the app. Published updates change nothing
 until you update, and the `pymobiledevice` conda env is separate.
@@ -139,13 +139,52 @@ What's new and release notes: https://github.com/doronz88/pymobiledevice3/releas
 When a new version is out, the app flags it in the menu ("… available") and with a notification.
 The **Copy command** button copies the update command, to run in the project folder.
 
-### 4.2 Updating
+### 4.2 Is the new version compatible?
+
+Decide before touching the lock. `CUR` is the version in the lock, `NEW` the candidate:
+
 ```bash
-PMD3_VERSION=11.51.0 make lock       # re-pins pymobiledevice3 and its dependencies (needs uv)
-git diff scripts/pymobiledevice3.lock   # review what changed, then commit it
-make python
-make install
+CUR=$(build/python/bin/python3 -I -m pymobiledevice3 version); NEW=11.56.1
+# 1. Release notes of every version in between (look for removed/renamed commands or options,
+#    changed output formats, "BREAKING", a new major version)
+gh release list -R doronz88/pymobiledevice3 -L 10
+gh release view v$NEW -R doronz88/pymobiledevice3          # repeat for each intermediate tag
+# 2. Files changed upstream
+gh api repos/doronz88/pymobiledevice3/compare/v$CUR...v$NEW -q '.files[].filename'
 ```
+
+Compare what changed with what the app uses. The full list is `scripts/check.py`; the hot spots:
+
+| Upstream area | Used by the app for |
+|---|---|
+| `cli/` commands and options | everything `PMD3.run` spawns (`mounter`, `syslog live`, `simulate-location`, `developer core-device …`) |
+| `usbmux.py`, `lockdown.py` | `pmd3bar_helper.py list` and every helper command |
+| `services/afc.py`, `installation_proxy.py`, `house_arrest.py`, `crash_reports.py`, `diagnostics.py`, `pcapd.py`, `springboard.py` | helper commands (Files, Apps, Crashes, Info, Network) |
+| `services/web_protocol/…`, `viewer.html` / `viewer.js`, `serve-web` | the mirror window (canvas `c`, toolbar ids, `/button`, `/clipboard`) |
+
+Verdict:
+- **Compatible**: only bug fixes or additions, nothing the app uses removed or renamed. Go to 4.3.
+- **Needs app changes**: a command, option, function or viewer element the app uses changed.
+  Update the app and `scripts/check.py` in the same change (constitution, Principle V).
+- **Not now**: a new major version, or a change you can't assess. Stay on the current lock.
+
+`make python` (4.3) is the real gate: it refuses a version that fails `check.py`, so a wrong
+verdict here costs a rebuild, not a broken app.
+
+### 4.3 Updating
+```bash
+PMD3_VERSION=11.56.1 make lock       # re-pins pymobiledevice3 (needs uv)
+git diff scripts/pymobiledevice3.lock | grep -E '^[-+][A-Za-z0-9_.-]+=='   # what moved
+CHECK_DEVICE=1 make python           # installs into build/python.new, checks, then swaps
+make test && make app                # logic tests + build the bundle
+make install                         # restarts PhoneDeck: stop any mirroring you care about first
+git commit -m "Update pymobiledevice3 to 11.56.1" scripts/pymobiledevice3.lock RUNBOOK.md
+```
+
+`make lock` starts from the current lock, so dependencies keep their pinned versions unless the new
+pymobiledevice3 needs others: the `grep` above normally shows only the `pymobiledevice3` line.
+Any other line is a dependency the new version requires; check it's expected. To refresh every
+dependency on purpose, do it as a separate change: `UPGRADE_ALL=1 PMD3_VERSION=<same> make lock`.
 
 `make python` is **safe**:
 1. it installs the new version into `build/python.new`;
@@ -163,7 +202,7 @@ PMD3_SPEC="git+https://github.com/doronz88/pymobiledevice3.git@<commit>" make py
 This bypasses the lock, so the runtime is marked `UNLOCKED` and `make release` refuses it. For
 everyday use and for releases, go back to `make python`.
 
-### 4.3 Checking after the update
+### 4.4 Checking after the update
 
 ```bash
 make check                          # static checks + connected iPhone
@@ -206,7 +245,7 @@ $PY -m pymobiledevice3 developer core-device display serve-web -h | grep -- --ht
 $PY -m pymobiledevice3 syslog live -h | grep -E -- '--format|--no-info|--process-name'
 ```
 
-### 4.4 Rolling back to the previous version
+### 4.5 Rolling back to the previous version
 ```bash
 make python-rollback && make install     # swaps build/python with build/python.prev
 ```
@@ -408,7 +447,7 @@ scripts/                    fetch-python.sh, build-app.sh, release.sh, check.py,
 | Pip can't update (Permission denied) | Files created by root, after using `sudo` with pymobiledevice3 | `sudo rm -rf` the folder named in the error; then never use `sudo` again |
 | "Python with pymobiledevice3 not found" | `build/python` is missing (with `make dev`, the conda env is missing) | `make python`, or set `PMD3_PYTHON=/path/to/python` |
 | In iPhone-only mode the toolbar or panels come back, or the screen is small | A new viewer version changed ids or size calculation | `make check-static` flags it; update `layoutJS` in `WebView.swift` |
-| Recording doesn't start | The viewer changed (canvas `c`), or the stream isn't active yet | Wait for the video; see item 4 of the [check](#43-checking-after-the-update) |
+| Recording doesn't start | The viewer changed (canvas `c`), or the stream isn't active yet | Wait for the video; see item 4 of the [check](#44-checking-after-the-update) |
 | "Screen streaming needs iOS 27.0 or later" | iPhone on iOS earlier than 27 | Normal: for that iPhone use Tools (🔧 button) |
 | No notifications | Permission denied, or app started with `make dev` | System Settings ▸ Notifications ▸ PhoneDeck; use the built app |
 | ⌥⌘M does nothing | Shortcut already used by another app, or turned off | Menu ▸ Settings: a red message shows if registration failed |
@@ -427,7 +466,7 @@ scripts/                    fetch-python.sh, build-app.sh, release.sh, check.py,
 2. **Never modify** files inside `build/python` or `site-packages`: the next `make python`
    overwrites them. Changes go in the project sources or upstream.
 3. **Pinned versions**: update pymobiledevice3 and Python deliberately, one at a time, and always
-   run the [check](#43-checking-after-the-update) afterwards.
+   run the [check](#44-checking-after-the-update) afterwards.
 4. **Network exposure**: the viewers listen on `127.0.0.1` only and require a per-session password.
    Anyone who can reach the port and has the password can see and **control** the iPhone: don't
    expose it on the network without HTTPS. The "Open in Finder" WebDAV server has no password (see

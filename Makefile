@@ -14,6 +14,7 @@ python:
 	./scripts/fetch-python.sh
 
 # Pin pymobiledevice3 $(PMD3_VERSION) and all its dependencies, with hashes, in scripts/pymobiledevice3.lock.
+# Other pins stay as they are unless the new version needs others; UPGRADE_ALL=1 refreshes them all.
 lock:
 	@test -n "$(PMD3_VERSION)" || { echo "Usage: PMD3_VERSION=<version> make lock"; exit 1; }
 	./scripts/lock-python.sh "$(PMD3_VERSION)"
