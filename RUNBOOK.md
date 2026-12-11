@@ -125,7 +125,7 @@ others the next free ones.
 ## 4. Updating pymobiledevice3
 
 The app contains **its own copy** of pymobiledevice3, pinned together with every dependency in
-`scripts/pymobiledevice3.lock` (currently `11.63.1`): exact versions and the sha256 of each wheel.
+`scripts/pymobiledevice3.lock` (currently `11.75.0`): exact versions and the sha256 of each wheel.
 `make python` installs only from the lock (`--require-hashes`, wheels only, no source builds), so a
 compromised or replaced package on PyPI can't end up in the app. Published updates change nothing
 until you update, and the `pymobiledevice` conda env is separate.
@@ -137,21 +137,68 @@ build/python/bin/python3 -I -m pip index versions pymobiledevice3 | head -1
 What's new and release notes: https://github.com/doronz88/pymobiledevice3/releases
 
 When a new version is out, the app flags it in the menu ("… available") and with a notification.
-The **Copy command** button copies the update command, to run in the project folder.
+The **Copy command** button copies `PMD3_VERSION=<new> make pmd3-update INSTALL=1`, to run in the
+project folder.
+
+### 4.1.1 The automatic way: `make pmd3-check` / `make pmd3-update`
+
+```bash
+make pmd3-check                            # compatible? analysis only, changes nothing
+make pmd3-update                           # analysis, then update if compatible
+make pmd3-update PMD3_VERSION=11.80.0      # a given version instead of the latest on PyPI
+make pmd3-update CHECK_DEVICE=1 INSTALL=1  # also iPhone checks in the gate, then make install
+```
+
+`pmd3-check` (`scripts/pmd3-compat.py`) does §4.2 for you: it reads the release notes of every
+version since the one in the lock (saved in `build/pmd3-notes-<NEW>.md`) and the upstream diff,
+and crosses them with what the app uses, i.e. the `CLI` and `APIS` lists of `scripts/check.py`.
+Verdicts (also its exit code):
+
+| Exit | Verdict | What to do |
+|---|---|---|
+| 0 | COMPATIBILE | `make pmd3-update` goes on by itself |
+| 2 | NON ORA: new major version, or not newer | Stay on the lock; assess by hand (§4.2) if you want it |
+| 3 | DA VALUTARE A MANO: something the app uses removed upstream, "BREAKING" in the notes, a diff of a file the app depends on too big for GitHub to show | Read the `!` lines and §4.2. If it's fine: `ACCEPT=1 make pmd3-update`. If the app needs changes, make them first (app + `check.py` together) |
+
+It also prints, without blocking, the note lines that mention a command the app spawns and the
+dependency changes in upstream `pyproject.toml`: skim them.
+
+`pmd3-update` then runs §4.3 in order: `make lock` (shows the packages that moved), `make python`
+(installs behind the `check.py` gate), `make test`, `make app`, and bumps the versions in this file.
+If any step fails it puts back the committed lock and, if the runtime was already swapped,
+`make python-rollback`: you end where you started, with the error above. It refuses to start if
+the lock has uncommitted changes. It never commits: it prints the `git commit` line to run.
+
+A failed gate is not always the new version's fault: see "Is a failed device check…" in §4.3.
+The steps below are what the commands do, for when you want to do or check them by hand.
 
 ### 4.2 Is the new version compatible?
 
 Decide before touching the lock. `CUR` is the version in the lock, `NEW` the candidate:
 
 ```bash
-CUR=$(build/python/bin/python3 -I -m pymobiledevice3 version); NEW=11.63.1
+CUR=$(build/python/bin/python3 -I -m pymobiledevice3 version); NEW=11.75.0
 # 1. Release notes of every version in between (look for removed/renamed commands or options,
 #    changed output formats, "BREAKING", a new major version)
-gh release list -R doronz88/pymobiledevice3 -L 10
-gh release view v$NEW -R doronz88/pymobiledevice3          # repeat for each intermediate tag
-# 2. Files changed upstream
-gh api repos/doronz88/pymobiledevice3/compare/v$CUR...v$NEW -q '.files[].filename'
+gh release list -R doronz88/pymobiledevice3 -L 30
+for t in $(gh release list -R doronz88/pymobiledevice3 -L 30 --json tagName -q '.[].tagName'); do
+  [ "$t" = "v$CUR" ] && break
+  gh release view $t -R doronz88/pymobiledevice3 --json tagName,body -q '"## "+.tagName+"\n"+.body'
+done > build/pmd3-notes.md                                  # every release since CUR, newest first
+grep -niE '^## v|breaking|remov|renam|deprecat|serve-web|viewer|mounter|syslog live|simulate-location|launch-application|afc|installation_proxy|house_arrest|crash_reports|pcapd|springboard|pyproject: require' build/pmd3-notes.md
+# 2. Files changed upstream, only those the app depends on
+gh api repos/doronz88/pymobiledevice3/compare/v$CUR...v$NEW -q '.files[].filename' \
+  | grep -E 'cli/|usbmux|lockdown|services/(afc|installation_proxy|house_arrest|crash_reports|diagnostics|pcapd|springboard)|remote/core_device|resources/serve_web|pyproject'
+# 3. Lines removed in those files (a removed def/option the app uses = "Needs app changes")
+gh api repos/doronz88/pymobiledevice3/compare/v$CUR...v$NEW \
+  --jq '.files[] | select(.filename|test("cli/|lockdown|usbmux|services/(afc|installation_proxy|house_arrest|crash_reports|diagnostics|pcapd|springboard)|pyproject")) | "### "+.filename+"\n"+(.patch // "")' \
+  | grep -E '^### |^-.*(def |option|argument|Option|Argument|>=)'
 ```
+Then cross-check anything suspicious against `Resources/pmd3bar_helper.py`
+(`grep -n <name> Resources/pmd3bar_helper.py scripts/check.py Sources -r`).
+Removed docstrings, private helpers (`_name`) or constructors that only called `super()` don't matter;
+neither do changes to commands the app never spawns (e.g. `hid`, `usbmux forward`, `webinspector`,
+`restore`): `grep -rn '"<command>"' Sources Resources` tells.
 
 Compare what changed with what the app uses. The full list is `scripts/check.py`; the hot spots:
 
@@ -160,7 +207,7 @@ Compare what changed with what the app uses. The full list is `scripts/check.py`
 | `cli/` commands and options | everything `PMD3.run` spawns (`mounter`, `syslog live`, `simulate-location`, `developer core-device …`) |
 | `usbmux.py`, `lockdown.py` | `pmd3bar_helper.py list` and every helper command |
 | `services/afc.py`, `installation_proxy.py`, `house_arrest.py`, `crash_reports.py`, `diagnostics.py`, `pcapd.py`, `springboard.py` | helper commands (Files, Apps, Crashes, Info, Network) |
-| `services/web_protocol/…`, `viewer.html` / `viewer.js`, `serve-web` | the mirror window (canvas `c`, toolbar ids, `/button`, `/clipboard`) |
+| `remote/core_device/…` (`screen_stream.py`, `rtp.py`), `resources/serve_web/viewer.*`, `cli/developer/core_device.py` | `serve-web`, the mirror window (canvas `c`, toolbar ids, `/button`, `/clipboard`). `services/web_protocol/` is webinspector/CDP: not used |
 
 Verdict:
 - **Compatible**: only bug fixes or additions, nothing the app uses removed or renamed. Go to 4.3.
@@ -173,17 +220,21 @@ verdict here costs a rebuild, not a broken app.
 
 ### 4.3 Updating
 ```bash
-PMD3_VERSION=11.63.1 make lock       # re-pins pymobiledevice3 (needs uv)
+PMD3_VERSION=11.75.0 make lock       # re-pins pymobiledevice3 (needs uv)
 git diff scripts/pymobiledevice3.lock | grep -E '^[-+][A-Za-z0-9_.-]+=='   # what moved
 CHECK_DEVICE=1 make python           # installs into build/python.new, checks, then swaps
 make test && make app                # logic tests + build the bundle
 make install                         # restarts PhoneDeck: stop any mirroring you care about first
-git commit -m "Update pymobiledevice3 to 11.63.1" scripts/pymobiledevice3.lock RUNBOOK.md
+git commit -m "Update pymobiledevice3 to 11.75.0" scripts/pymobiledevice3.lock RUNBOOK.md
 ```
 
 `make lock` starts from the current lock, so dependencies keep their pinned versions unless the new
 pymobiledevice3 needs others: the `grep` above normally shows only the `pymobiledevice3` line.
-Any other line is a dependency the new version requires; check it's expected. To refresh every
+Any other line is a dependency the new version requires; check it's expected: the release notes
+say so ("Require pycrashreport 2.11.0", "`apple-symbols[remote]>=0.0.5`"), and a brand-new package
+should be pulled by one of those: after `make python`,
+`build/python/bin/python3 -I -m pip show <name> | grep Required-by` names who wants it
+(11.75.0: `symbolicator-server` ← `pycrashreport`). To refresh every
 dependency on purpose, do it as a separate change: `UPGRADE_ALL=1 PMD3_VERSION=<same> make lock`.
 
 `make python` is **safe**:
@@ -194,6 +245,23 @@ dependency on purpose, do it as a separate change: `UPGRADE_ALL=1 PMD3_VERSION=<
 
 If the check fails, `build/python` (and so the app) stays as it was. The rejected version stays
 in `build/python.new` for investigation, and `FORCE=1` installs it anyway.
+
+**Is a failed device check the new version's fault?** Run the same check on the current runtime,
+same iPhone, right after:
+```bash
+build/python.new/bin/python3 -I scripts/check.py   # candidate
+build/python/bin/python3 -I scripts/check.py       # current
+```
+- Fails on **both** → device or environment, not the update. Known cases:
+  - `serve-web: The device's camera or microphone is in use…` → close Camera/Voice Memos/a call
+    on the iPhone (or wait) and retry; it comes and goes.
+  - DDI not mounted → Mount from the menu, retry.
+  - pcap over Wi-Fi is already reported as *saltato*: pcapd exists over USB only. Plug in the
+    cable to really test it.
+- Fails **only on the candidate** → real regression: verdict "Needs app changes" or "Not now".
+
+If only environmental checks fail and the static checks pass, plain `make python` (static gate
+only) is acceptable; say so in the commit message, as with "device checks skipped".
 
 To try a fix that isn't released yet, install it from GitHub, pinned to a commit:
 ```bash

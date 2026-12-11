@@ -358,7 +358,7 @@ final class AppModel {
         if UserDefaults.standard.string(forKey: "notifiedPMD3Version") != version {
             UserDefaults.standard.set(version, forKey: "notifiedPMD3Version")
             notify("pymobiledevice3 \(version) available",
-                   "The app bundles \(pmd3Version). To update: PMD3_VERSION=\(version) make lock && make python && make install")
+                   "The app bundles \(pmd3Version). To update: PMD3_VERSION=\(version) make pmd3-update INSTALL=1")
         }
     }
 

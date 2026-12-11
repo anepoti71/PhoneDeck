@@ -1,4 +1,4 @@
-.PHONY: dev python lock python-rollback app release run install clean check check-static icon test
+.PHONY: dev python lock pmd3-check pmd3-update python-rollback app release run install clean check check-static icon test
 
 # The bundle macOS shows is PhoneDeck.app; executable, bundle id, logs and settings keep the PMD3Bar name.
 APP_NAME := PhoneDeck
@@ -18,6 +18,16 @@ python:
 lock:
 	@test -n "$(PMD3_VERSION)" || { echo "Usage: PMD3_VERSION=<version> make lock"; exit 1; }
 	./scripts/lock-python.sh "$(PMD3_VERSION)"
+
+# Is a new pymobiledevice3 compatible? Release notes and upstream diff crossed with what the app uses
+# (scripts/check.py). Changes nothing. Latest on PyPI, or PMD3_VERSION=<version>. Exit 0 = compatible.
+pmd3-check:
+	@CHECK_ONLY=1 ./scripts/update-pmd3.sh
+
+# pmd3-check, then if compatible: lock, install behind check.py, tests, app, RUNBOOK. Undoes itself on failure.
+# ACCEPT=1 goes on after a "review by hand" verdict; CHECK_DEVICE=1 adds the iPhone checks; INSTALL=1 installs.
+pmd3-update:
+	@./scripts/update-pmd3.sh
 
 # Put back the runtime that the last `make python` replaced (build/python.prev), and vice versa.
 python-rollback:

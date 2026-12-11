@@ -69,7 +69,7 @@ def skip(name: str, why: str) -> None:
 
 # ---------------------------------------------------------------- static checks
 
-# (command, options PhoneDeck passes to it)
+# (command, options PhoneDeck passes to it). Also read by pmd3-compat.py (make pmd3-check): keep complete.
 CLI = [
     (["version"], []),
     (["mounter", "list"], ["--udid"]),
@@ -98,7 +98,7 @@ CLI = [
     (["crash", "pull"], []),
 ]
 
-# (module, attribute path, callable members it must have)
+# (module, attribute path, callable members it must have). Also read by pmd3-compat.py.
 APIS = [
     ("pymobiledevice3.usbmux", "list_devices", []),
     ("pymobiledevice3.lockdown", "create_using_usbmux", []),
@@ -262,6 +262,7 @@ def device_checks(helper_path: str, udid: str | None, location: bool) -> None:
         return
     info = next((d for d in ok_entries if d["udid"] == udid), {"name": udid, "version": "?"})
     print(f"  iPhone: {info['name']} · iOS {info['version']} ({udid})")
+    on_usb = any(d["udid"] == udid and d.get("connection") == "USB" for d in ok_entries)
 
     r = pmd3("mounter", "list", "--udid", udid, timeout=60)
     try:
@@ -331,9 +332,14 @@ def device_checks(helper_path: str, udid: str | None, location: bool) -> None:
         out, err = p.communicate(timeout=10)
         lines = [json.loads(l) for l in out.decode().splitlines() if l.strip()]
         header_ok = pcap_file.read_bytes()[:4] == b"\x0a\x0d\x0d\x0a"
-        record(p.returncode == 0 and header_ok and bool(lines) and "packets" in lines[-1],
-               f"helper pcap ({lines[-1]['packets'] if lines else 0} pacchetti in 4 s)",
-               last_line(err.decode()) or "file pcapng o riepilogo mancanti")
+        reason = last_line(err.decode())
+        if not on_usb and "does not offer the requested service" in reason:
+            # iOS offers com.apple.pcapd over USB only: on Wi-Fi this says nothing about pymobiledevice3.
+            skip("helper pcap", "iPhone connesso solo via Wi-Fi: pcapd è offerto solo via USB")
+        else:
+            record(p.returncode == 0 and header_ok and bool(lines) and "packets" in lines[-1],
+                   f"helper pcap ({lines[-1]['packets'] if lines else 0} pacchetti in 4 s)",
+                   reason or "file pcapng o riepilogo mancanti")
     except Exception as e:  # noqa: BLE001
         p.kill()
         record(False, "helper pcap", str(e))
