@@ -125,7 +125,7 @@ others the next free ones.
 ## 4. Updating pymobiledevice3
 
 The app contains **its own copy** of pymobiledevice3, pinned together with every dependency in
-`scripts/pymobiledevice3.lock` (currently `11.76.0`): exact versions and the sha256 of each wheel.
+`scripts/pymobiledevice3.lock` (currently `11.82.0`): exact versions and the sha256 of each wheel.
 `make python` installs only from the lock (`--require-hashes`, wheels only, no source builds), so a
 compromised or replaced package on PyPI can't end up in the app. Published updates change nothing
 until you update, and the `pymobiledevice` conda env is separate.
@@ -179,7 +179,7 @@ The steps below are what the commands do, for when you want to do or check them 
 Decide before touching the lock. `CUR` is the version in the lock, `NEW` the candidate:
 
 ```bash
-CUR=$(build/python/bin/python3 -I -m pymobiledevice3 version); NEW=11.76.0
+CUR=$(build/python/bin/python3 -I -m pymobiledevice3 version); NEW=11.82.0
 # 1. Release notes of every version in between (look for removed/renamed commands or options,
 #    changed output formats, "BREAKING", a new major version)
 gh release list -R doronz88/pymobiledevice3 -L 30
@@ -222,12 +222,12 @@ verdict here costs a rebuild, not a broken app.
 
 ### 4.3 Updating
 ```bash
-PMD3_VERSION=11.76.0 make lock       # re-pins pymobiledevice3 (needs uv)
+PMD3_VERSION=11.82.0 make lock       # re-pins pymobiledevice3 (needs uv)
 git diff scripts/pymobiledevice3.lock | grep -E '^[-+][A-Za-z0-9_.-]+=='   # what moved
 CHECK_DEVICE=1 make python           # installs into build/python.new, checks, then swaps
 make test && make app                # logic tests + build the bundle
 make install                         # restarts PhoneDeck: stop any mirroring you care about first
-git commit -m "Update pymobiledevice3 to 11.76.0" scripts/pymobiledevice3.lock RUNBOOK.md
+git commit -m "Update pymobiledevice3 to 11.82.0" scripts/pymobiledevice3.lock RUNBOOK.md
 ```
 
 `make lock` starts from the current lock, so dependencies keep their pinned versions unless the new
