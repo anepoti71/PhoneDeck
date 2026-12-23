@@ -922,9 +922,9 @@ pyimg4==0.8.9 \
 pyiosbackup==0.2.4 \
     --hash=sha256:10b4d2a11c9bedc93a5467cad3addbe18bc2dc434156920e7223226ed4d0beb7 \
     --hash=sha256:c71ae67d012c13e01a5139687eb5bfaaa4e7722e6519c3f0a246a87e015f1b9e
-pykdebugparser==1.10.0 \
-    --hash=sha256:2b852c12103b56c851d6a71e96c22dbd3d811a381f0c551a3fa16bede3c697bb \
-    --hash=sha256:d21c95d25e36e53b0a0542233bedfec68adf9e8f170bdf3da992e3837664263e
+pykdebugparser==1.10.1 \
+    --hash=sha256:863d87160af2e8de087987e15ee9f638eaa391da9afe3c06ef08d8afbad500f4 \
+    --hash=sha256:cf526bb54b0e3d3b9afd1a9bec6e3892a1555c23b5b854048be54075ab524e08
 pylzss==0.3.9 \
     --hash=sha256:006a798a975fa5684993aa69fa9d54db898d5646fd7d0d753c68bada649e29c6 \
     --hash=sha256:03fc1516de32ff98acac96a6e407725182e4da2c0d26c0c4c2ef40900ea07f6d \
@@ -1017,9 +1017,9 @@ pylzss==0.3.9 \
     --hash=sha256:f879bb47ce9e3965e22e498d35e7b0864d7edf6d881aac31a4c360498f9e210d \
     --hash=sha256:f9a7a04c5ff2fa521058f65ddf479ab99d671a19a7c51d2c454e9e006b16b5e5 \
     --hash=sha256:ffe0d86f25f225cc56d6530c2cfb6eab608ca5d917bcc55952c8fefc3334dd6c
-pymobiledevice3==11.75.0 \
-    --hash=sha256:7d4a214929d171092ee54ea16d55639f1b27de4c3cacbd94657fc15005005c0c \
-    --hash=sha256:cf0b348667d545b3ab97db113c9293a832f0c5b15d820a3d5dd9e223bce929af
+pymobiledevice3==11.76.0 \
+    --hash=sha256:18bff0f0b1d053e06faea8a7b80d7b41083c1bdcade2e9c8736b90fd5d7696a9 \
+    --hash=sha256:57226b18363eef4b4aa2531faf6d841352c4ab9e2255e2487795496da2a629a2
 python-dateutil==4.0.0 \
     --hash=sha256:a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c \
     --hash=sha256:d7295ff14fdc0f92f662100bfb6c551d160ca090f2939f1ec5b9794265c03f06
