@@ -24,7 +24,7 @@ lock:
 pmd3-check:
 	@CHECK_ONLY=1 ./scripts/update-pmd3.sh
 
-# pmd3-check, then if compatible: lock, install behind check.py, tests, app, RUNBOOK. Undoes itself on failure.
+# pmd3-check, then if compatible: lock, install behind check.py, tests, app, RUNBOOK, commit. Undoes itself on failure.
 # ACCEPT=1 goes on after a "review by hand" verdict; CHECK_DEVICE=1 adds the iPhone checks; INSTALL=1 installs.
 pmd3-update:
 	@./scripts/update-pmd3.sh

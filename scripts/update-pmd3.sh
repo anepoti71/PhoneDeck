@@ -12,6 +12,7 @@
 #   INSTALL=1       finish with `make install` (restarts PhoneDeck)
 #
 # If a step fails, the lock goes back to the committed one and build/python to the previous runtime.
+# On success it commits the lock and RUNBOOK.md ("Update pymobiledevice3 to <version>").
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,9 +23,21 @@ PY=build/python/bin/python3
 die() { echo "✗ $*" >&2; exit 1; }
 command -v gh >/dev/null || die "serve gh (brew install gh, poi gh auth login)"
 [[ -x "$PY" ]] || die "manca build/python: lancia prima 'make python'"
-git diff --quiet -- "$LOCK" || die "$LOCK ha modifiche non committate: committale o 'git checkout -- $LOCK'"
 
 CUR=$(sed -n 's/^pymobiledevice3==\([^ ]*\).*/\1/p' "$LOCK")
+commit_update() {   # $1 = version; commits only the lock and the RUNBOOK
+    git commit -q -m "Update pymobiledevice3 to $1" -- "$LOCK" RUNBOOK.md
+    echo "✓ Commit: $(git log -1 --format='%h %s')"
+}
+if [[ "${CHECK_ONLY:-0}" != 1 ]] && ! git diff --quiet -- "$LOCK"; then
+    # A previous run that finished but was never committed: the lock matches the installed runtime.
+    if [[ "$("$PY" -I -m pymobiledevice3 version 2>/dev/null)" == "$CUR" ]]; then
+        echo "Aggiornamento precedente a $CUR completato ma non committato: lo committo."
+        commit_update "$CUR"
+    else
+        die "$LOCK ha modifiche non committate che non corrispondono a build/python: committale o 'git checkout -- $LOCK'"
+    fi
+fi
 NEW="${PMD3_VERSION:-}"
 if [[ -z "$NEW" ]]; then
     NEW=$(curl -fsS https://pypi.org/pypi/pymobiledevice3/json \
@@ -83,15 +96,11 @@ sed -i '' -e "s/(currently \`$C\`)/(currently \`$NEW\`)/" -e "s/NEW=$C\$/NEW=$NE
           -e "s/Update pymobiledevice3 to $C\"/Update pymobiledevice3 to $NEW\"/" RUNBOOK.md
 trap - ERR
 
+commit_update "$NEW"
+
 [[ "${INSTALL:-0}" == 1 ]] && make -s install
 
-cat <<EOF
-
-✓ pymobiledevice3 $CUR → $NEW pronto (note: build/pmd3-notes-$NEW.md).
-Poi:
-EOF
-[[ "${INSTALL:-0}" == 1 ]] || echo "  make install          # riavvia PhoneDeck: chiudi prima il mirroring"
-cat <<EOF
-  git commit -m "Update pymobiledevice3 to $NEW" $LOCK RUNBOOK.md
-Se qualcosa non va: make python-rollback && make install
-EOF
+echo
+echo "✓ pymobiledevice3 $CUR → $NEW pronto (note: build/pmd3-notes-$NEW.md)."
+[[ "${INSTALL:-0}" == 1 ]] || echo "Poi: make install   # riavvia PhoneDeck: chiudi prima il mirroring"
+echo "Se qualcosa non va: make python-rollback && make install && git revert HEAD"
